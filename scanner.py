@@ -1,10 +1,11 @@
+import json
 import socket
+import sqlite3
 import ssl
 import time
 import urllib.error
 import urllib.parse
 import urllib.request
-
 
 def fetch_headers(url):
     if not url.startswith(("http://", "https://")):
