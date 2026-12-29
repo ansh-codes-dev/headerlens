@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>HeaderLens</title>
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  <main class="container">
+    <h1>HeaderLens</h1>
+    <p class="subtitle">Check live HTTP security headers and SSL/TLS expiry.</p>
+
+    <form id="scan-form" class="scan-form">
+      <input
+        id="url-input"
+        type="text"
+        placeholder="example.com"
+        autocomplete="off"
+        required
+      >
+      <button type="submit" id="scan-btn">Scan</button>
+    </form>
+
+    <p id="status-msg" class="status"></p>
+
+    <section id="result-box" class="card" hidden>
+      <div class="result-top">
+        <span id="grade-badge" class="badge"></span>
+        <div>
+          <h2 id="result-url"></h2>
+          <p id="result-meta" class="meta"></p>
+        </div>
+      </div>
+
+      <h3>Found headers</h3>
+      <ul id="found-list" class="list"></ul>
+
+      <h3>Missing headers</h3>
+      <ul id="missing-list" class="list"></ul>
+    </section>
+
+    <section class="card">
+      <h2>Recent scans</h2>
+      <ul id="history-list" class="list"></ul>
+    </section>
+  </main>
+
+  <script>
+    const $ = (id) => document.getElementById(id);
+
+    const form = $("scan-form");
+    const input = $("url-input");
+    const btn = $("scan-btn");
+    const statusMsg = $("status-msg");
+    const resultBox = $("result-box");
+
+    function renderList(el, items, fallback) {
+      el.innerHTML = "";
+      const list = items.length ? items : [fallback];
+      list.forEach((text) => {
+        const li = document.createElement("li");
+        li.textContent = text;
+        el.appendChild(li);
+      });
+    }
+
+    async function loadHistory() {
+      const res = await fetch("/api/history");
+      const data = await res.json();
+      const rows = (data.scans || []).map((s) => {
+        const tls = s.days_left != null ? `${s.days_left}d left` : "no TLS";
+        return `[${s.grade}] ${s.url} - ${s.score} | ${tls} (${s.scanned_at})`;
+      });
+      renderList($("history-list"), rows, "No scans yet");
+    }
+
+    form.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const target = input.value.trim();
+      if (!target) return;
+
+      btn.disabled = true;
+      statusMsg.textContent = `Scanning ${target}...`;
+      resultBox.hidden = true;
+
+      try {
+        const res = await fetch(`/api/scan?url=${encodeURIComponent(target)}`);
+        const data = await res.json();
+
+        if (!res.ok || data.error) {
+          statusMsg.textContent = data.error || "Scan failed";
+          return;
+        }
+
+        const tls = data.tls.error
+          ? `TLS error: ${data.tls.error}`
+          : `TLS: ${data.tls.issuer} (${data.tls.days_left} days left)`;
+
+        $("grade-badge").textContent = data.report.grade;
+        $("result-url").textContent = data.url;
+        $("result-meta").textContent = `HTTP ${data.status} | Score ${data.report.score} | ${tls}`;
+
+        const found = Object.entries(data.report.found).map(([k, v]) => `${k}: ${v}`);
+        renderList($("found-list"), found, "None found");
+        renderList($("missing-list"), data.report.missing, "Nothing missing");
+
+        resultBox.hidden = false;
+        statusMsg.textContent = "";
+        await loadHistory();
+      } catch (err) {
+        statusMsg.textContent = "Server unreachable";
+      } finally {
+        btn.disabled = false;
+      }
+    });
+
+    loadHistory();
+  </script>
+</body>
+</html>
