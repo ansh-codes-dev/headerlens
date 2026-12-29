@@ -2,7 +2,7 @@ import json
 import mimetypes
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
-from urllib.parse import urlparse
+from urllib.parse import parse_qs, urlparse
 
 import scanner
 
@@ -43,8 +43,35 @@ class HeaderLensHandler(BaseHTTPRequestHandler):
             self.send_file(BASE_DIR / "static" / "style.css")
         elif path == "/api/history":
             self.send_json({"scans": scanner.get_recent_scans()})
+        elif path == "/api/scan":
+            self.handle_scan(parsed.query)
         else:
             self.send_json({"error": "Route not found"}, status=404)
+
+    def handle_scan(self, query):
+        params = parse_qs(query)
+        target = params.get("url", [""])[0].strip()
+
+        if not target:
+            self.send_json({"error": "Missing url parameter"}, status=400)
+            return
+
+        result = scanner.fetch_headers(target)
+        if "error" in result:
+            self.send_json(result, status=502)
+            return
+
+        final_url = result.get("url") or target
+        report = scanner.grade_headers(result.get("headers", {}))
+        tls_info = scanner.inspect_tls(final_url)
+        scanner.save_scan(final_url, report, tls_info)
+
+        self.send_json({
+            "url": final_url,
+            "status": result.get("status"),
+            "report": report,
+            "tls": tls_info,
+        })
 
 
 if __name__ == "__main__":
