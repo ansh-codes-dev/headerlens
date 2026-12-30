@@ -6,8 +6,8 @@ from urllib.parse import parse_qs, urlparse
 
 import scanner
 
-HOST = "127.0.0.1"
-PORT = 8000
+HOST = "0.0.0.0"
+PORT = int(os.environ.get("PORT", 8000))
 ROOT = os.path.dirname(os.path.abspath(__file__))
 
 
