@@ -49,6 +49,16 @@ class AppHandler(BaseHTTPRequestHandler):
         else:
             self.send_json({"error": "Not found"}, 404)
 
+    def do_HEAD(self):
+        parsed = urlparse(self.path)
+        if parsed.path == "/":
+            self.send_response(200)
+            self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.end_headers()
+        else:
+            self.send_response(404)
+            self.end_headers()
+
     def handle_scan(self, query):
         qs = parse_qs(query)
         target = qs.get("url", [""])[0].strip()
